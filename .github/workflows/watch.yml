@@ -1,0 +1,46 @@
+# Mira cada hora si la captura publicó hace poco (watch.rb).
+name: Watch
+
+on:
+  schedule:
+    - cron: "23 * * * *"  # no en punto: a esa hora GitHub atrasa o descarta corridas
+  workflow_dispatch:
+    inputs:
+      max_hours:
+        description: Horas sin una línea nueva (0 prueba el aviso; la corrida siguiente lo cierra)
+        required: false
+        default: "7"
+
+permissions:
+  contents: write  # el commit de cada 30 días
+  issues: write
+
+# Dos corridas a la vez abrirían dos avisos.
+concurrency:
+  group: watch
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Look at the newest line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_HOURS: ${{ inputs.max_hours || '7' }}
+        run: >-
+          ruby watch.rb --source lrleon/binance-flow-capture-anchors
+          --repo "$GITHUB_REPOSITORY" --notify "$GITHUB_REPOSITORY_OWNER" --max-hours "$MAX_HOURS"
+      # GitHub apaga las corridas programadas de un repositorio público a los 60 días
+      # sin actividad.
+      - name: Keep the schedule on
+        if: always()
+        run: |
+          age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+          if [ "$age" -gt $((30 * 86400)) ]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit --allow-empty -m 'chore: keep the schedule on'
+            git push
+          fi
