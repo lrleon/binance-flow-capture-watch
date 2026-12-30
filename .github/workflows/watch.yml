@@ -1,4 +1,8 @@
 # Mira cada hora si la captura publicó hace poco (watch.rb).
+#
+# Cada corrida deja pedida la siguiente, después de la espera del environment
+# `hourly`: GitHub atrasa las corridas programadas hasta casi un día. La programada
+# queda para volver a empezar si la cadena se corta.
 name: Watch
 
 on:
@@ -12,26 +16,36 @@ on:
         default: "7"
 
 permissions:
-  contents: write  # el commit de cada 30 días
-  issues: write
+  contents: read
 
-# Dos corridas a la vez abrirían dos avisos.
-concurrency:
-  group: watch
+env:
+  GH_TOKEN: ${{ github.token }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
 jobs:
   watch:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: write  # el commit de cada 30 días
+      issues: write
+    # Dos a la vez abrirían dos avisos. Con `max`, ninguna de las que esperan se cancela.
+    concurrency:
+      group: watch
+      queue: max
     steps:
       - uses: actions/checkout@v5
       - name: Look at the newest line
+        timeout-minutes: 5
         env:
-          GH_TOKEN: ${{ github.token }}
           MAX_HOURS: ${{ inputs.max_hours || '7' }}
         run: >-
-          ruby watch.rb --source lrleon/binance-flow-capture-anchors
+          ruby watch.rb look --source lrleon/binance-flow-capture-anchors
           --repo "$GITHUB_REPOSITORY" --notify "$GITHUB_REPOSITORY_OWNER" --max-hours "$MAX_HOURS"
+      # GitHub no manda el correo de una corrida fallida que pidió otra corrida.
+      - name: Tell that it failed
+        if: failure()
+        run: ruby watch.rb broken --repo "$GITHUB_REPOSITORY" --notify "$GITHUB_REPOSITORY_OWNER" --url "$RUN_URL"
       # GitHub apaga las corridas programadas de un repositorio público a los 60 días
       # sin actividad.
       - name: Keep the schedule on
@@ -44,3 +58,23 @@ jobs:
             git commit --allow-empty -m 'chore: keep the schedule on'
             git push
           fi
+
+  next:
+    needs: watch
+    if: ${{ !cancelled() }}  # también si no pudo mirar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: hourly  # espera 55 minutos, sin ocupar un runner
+      deployment: false
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ask for the next run
+        run: ruby watch.rb next --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID"
+      - name: Tell that it failed
+        if: failure()
+        run: ruby watch.rb broken --repo "$GITHUB_REPOSITORY" --notify "$GITHUB_REPOSITORY_OWNER" --url "$RUN_URL"
