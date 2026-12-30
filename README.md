@@ -6,6 +6,7 @@ recibió una línea en las últimas 7 horas. Si no, abre un issue; cuando vuelve
 recibir, lo cierra.
 
 - `watch.rb`: la comprobación.
-- `.github/workflows/watch.yml`: cuándo corre.
+- `.github/workflows/watch.yml`: cuándo corre. Cada corrida deja pedida la siguiente, después de
+  la espera de 55 minutos del environment `hourly`.
 
 El código se mantiene en otro repositorio y se copia aquí.
