@@ -42,10 +42,6 @@ jobs:
         run: >-
           ruby watch.rb look --source lrleon/binance-flow-capture-anchors
           --repo "$GITHUB_REPOSITORY" --notify "$GITHUB_REPOSITORY_OWNER" --max-hours "$MAX_HOURS"
-      # GitHub no manda el correo de una corrida fallida que pidió otra corrida.
-      - name: Tell that it failed
-        if: failure()
-        run: ruby watch.rb broken --repo "$GITHUB_REPOSITORY" --notify "$GITHUB_REPOSITORY_OWNER" --url "$RUN_URL"
       # GitHub apaga las corridas programadas de un repositorio público a los 60 días
       # sin actividad.
       - name: Keep the schedule on
@@ -58,6 +54,13 @@ jobs:
             git commit --allow-empty -m 'chore: keep the schedule on'
             git push
           fi
+      - name: Tell that it works again
+        run: ruby watch.rb works --repo "$GITHUB_REPOSITORY" --notify "$GITHUB_REPOSITORY_OWNER"
+      # El último paso, para que avise de cualquiera de los anteriores. GitHub no manda
+      # el correo de una corrida fallida que pidió otra corrida.
+      - name: Tell that it failed
+        if: failure()
+        run: ruby watch.rb broken --repo "$GITHUB_REPOSITORY" --notify "$GITHUB_REPOSITORY_OWNER" --url "$RUN_URL"
 
   next:
     needs: watch

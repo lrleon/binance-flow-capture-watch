@@ -10,10 +10,11 @@
 #   ruby watch.rb look --source DUEÑO/REPO --repo DUEÑO/REPO --notify USUARIO [--max-hours 7]
 #   ruby watch.rb next --repo DUEÑO/REPO --run ID
 #   ruby watch.rb broken --repo DUEÑO/REPO --notify USUARIO --url URL
+#   ruby watch.rb works --repo DUEÑO/REPO --notify USUARIO
 #
 # `next` deja pedida la corrida siguiente: GitHub atrasa muchas horas las
-# programadas. `broken` avisa, de la misma forma, que una corrida falló; el `look`
-# siguiente que termina bien lo cierra. Con --dry-run, los tres solo dicen qué harían.
+# programadas. `broken` avisa, de la misma forma, que una corrida falló, y `works` lo
+# cierra. Con --dry-run, los cuatro solo dicen qué harían.
 #
 # Solo usa la biblioteca estándar y `gh`, con el token de GH_TOKEN. Un error de la
 # API, después de tres intentos, termina con 1.
@@ -46,7 +47,9 @@ module BinanceFlow
 
     class Error < StandardError; end
 
-    NEEDS = { 'look' => %i[source repo notify], 'next' => %i[repo run], 'broken' => %i[repo notify url] }.freeze
+    NEEDS = {
+      'look' => %i[source repo notify], 'next' => %i[repo run], 'broken' => %i[repo notify url], 'works' => %i[repo notify]
+    }.freeze
 
     def self.main(arguments)
       options = { max_hours: 7.0 }
@@ -75,6 +78,7 @@ module BinanceFlow
       when 'look' then watch.look(options[:source], options[:max_hours])
       when 'next' then watch.ask_next(options[:run])
       when 'broken' then watch.broken(options[:url])
+      when 'works' then watch.works
       end
     end
     private_class_method :run
@@ -99,7 +103,6 @@ module BinanceFlow
       else
         recover(SILENT, BACK, "#{RETURNED} publicar. La línea más nueva es del #{stamp(last)}.")
       end
-      recover(BROKEN, FIXED, "el vigía #{RETURNED} mirar.")
     end
 
     # Siempre hay una sola cadena: con otra corrida más nueva en curso, como una
@@ -126,6 +129,10 @@ module BinanceFlow
         `gh workflow run watch.yml --repo #{@repo}`
       TEXT
     end
+
+    # Va al final del job, no en `look`: si lo que falla cada hora es un paso posterior,
+    # el aviso se cerraría y se abriría cada vez.
+    def works = recover(BROKEN, FIXED, "el vigía #{RETURNED} mirar.")
 
     private
 
